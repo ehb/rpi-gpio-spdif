@@ -27,8 +27,10 @@ built for armhf (untested).
 
 The overlay `spdif-gpio21` has been merged into the Raspberry Pi kernel (branch
 `rpi-6.18.y`, raspberrypi/linux#7748). Once your kernel ships it, `dtoverlay=spdif-gpio21`
-works without building the overlay from this repository; at the time of writing no
-released kernel or LibreELEC version contains it yet, so the add-on brings its own copy.
+works without building the overlay from this repository. LibreELEC 13 nightlies have it
+(checked: build of 2026-11-27, kernel 6.18.65, byte for byte the same as the add-on's copy);
+LibreELEC 13 beta 1 and LibreELEC 12 do not. Until a release ships it, the add-on brings its
+own copy.
 
 ## Hardware
 
@@ -199,6 +201,11 @@ optical input:
   free, 44.1/48/96 kHz open, a 2 s file drains in 2.27 s, PCM and the copy behind
   alsa-leadtap play (the copy in another room at the same offset as before), AC3 and DTS from
   Kodi decode at the receiver, and after a reboot everything came up by itself.
+- LibreELEC 13 beta 1 and a LibreELEC 13 nightly (Kodi 22, kernel 6.18) on the same Pi, add-on
+  carried over from LibreELEC 12: the card comes up and PCM plays. With AC3 and DTS test files
+  (and AAC that Kodi transcodes to AC3) Kodi opens the device for passthrough (non-audio,
+  card at 96 kHz S32) and every click of the test files was heard from the receiver; its
+  format display was not read this time.
 - Selftests without hardware (`make test`, `test/test_addon.sh`): encoder against golden
   vectors and a reference, iec958 -> plugin -> file slave decoded like a receiver would
   (samples, block starts, channel status, lead silence), the add-on helper with overlay

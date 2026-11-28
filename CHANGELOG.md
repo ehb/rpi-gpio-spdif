@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.5
+
+- Documentation only, no change to the plugin, the overlay or the add-on's behaviour.
+- LibreELEC 13 nightlies now ship the overlay `spdif-gpio21` in the kernel (checked: build
+  of 2026-11-27, kernel 6.18.65; byte for byte the same as the add-on's copy). LibreELEC 13
+  beta 1 does not have it yet. The add-on still applies its own copy, which gives the same
+  result.
+- Runs on LibreELEC 13 (Kodi 22, kernel 6.18) on the same Pi 4B: PCM plays; AC3/DTS
+  passthrough opens as before and the test clicks were heard from the receiver (its format
+  display not read).
+
 ## 0.3.4
 
 - Documentation only, no change to the plugin, the overlay or the add-on's behaviour.
