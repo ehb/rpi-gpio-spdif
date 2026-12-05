@@ -30,6 +30,9 @@ APPLIED=$RUN/$ID.applied
 MARK="# written by $ID"
 PLUGIN=$A/lib/libasound_module_pcm_spdifbmc.so
 OVLDIR=$A/overlays
+# where the system keeps its overlays (LibreELEC, Raspberry Pi OS, older Raspberry Pi OS); the
+# kernel ships spdif-gpio21 since rpi-6.18.y (raspberrypi/linux#7748)
+SYSOVL=${SPDIF_SYSOVL:-/flash/overlays /boot/firmware/overlays /boot/overlays}
 OWN=spdif-gpio21
 OWN_CARD=spdifgpio21
 STOCK=hifiberry-dac
@@ -95,11 +98,27 @@ wait_card() {
   card_there "$1"
 }
 
-# use_own: the own overlay applied (or already there) and its card up -> CARD set
+# apply_system: the system's spdif-gpio21.dtbo applied, if it has one -> FROM set
+apply_system() {
+  for d in $SYSOVL; do
+    [ -f "$d/$OWN.dtbo" ] || continue
+    if "$DTOVERLAY" -d "$d" $OWN; then FROM=$d; return 0; fi
+    log "applying the system's overlay $d/$OWN.dtbo failed, trying the add-on's copy"
+    return 1
+  done
+  return 1
+}
+
+# use_own: the overlay spdif-gpio21 applied (or already there) and its card up -> CARD set.
+# The system's copy comes first, the add-on's copy is for kernels without it.
 use_own() {
-  [ -f "$OVLDIR/$OWN.dtbo" ] || { log "no $OVLDIR/$OWN.dtbo"; return 1; }
   if ! overlay_applied $OWN; then
-    "$DTOVERLAY" -d "$OVLDIR" $OWN || { log "applying the overlay $OWN failed"; return 1; }
+    if ! apply_system; then
+      [ -f "$OVLDIR/$OWN.dtbo" ] || { log "no $OWN.dtbo in the system or in $OVLDIR"; return 1; }
+      "$DTOVERLAY" -d "$OVLDIR" $OWN || { log "applying the overlay $OWN failed"; return 1; }
+      FROM=$OVLDIR
+    fi
+    log "overlay $OWN from $FROM"
   fi
   if ! wait_card $OWN_CARD; then
     log "the sound card $OWN_CARD did not appear after the overlay $OWN"

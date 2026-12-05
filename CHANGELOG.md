@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.6
+
+- The add-on applies the system's `spdif-gpio21` when the system has one (`/flash/overlays`
+  on LibreELEC, `/boot/firmware/overlays` or `/boot/overlays` on Raspberry Pi OS; kernels from
+  `rpi-6.18.y` ship it) and its own copy only on kernels without it, or when the system's copy
+  fails to apply. The journal names the folder the overlay came from.
+- Checked on a Raspberry Pi 4B with a LibreELEC 13 nightly (2026-12-05, kernel 6.18.66): the
+  journal shows `overlay spdif-gpio21 from /flash/overlays`, the card comes up, and video with
+  sound plays in sync.
+
 ## 0.3.5
 
 - Documentation only, no change to the plugin, the overlay or the add-on's behaviour.

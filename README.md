@@ -29,8 +29,8 @@ The overlay `spdif-gpio21` has been merged into the Raspberry Pi kernel (branch
 `rpi-6.18.y`, raspberrypi/linux#7748). Once your kernel ships it, `dtoverlay=spdif-gpio21`
 works without building the overlay from this repository. LibreELEC 13 nightlies have it
 (checked: build of 2026-11-27, kernel 6.18.65, byte for byte the same as the add-on's copy);
-LibreELEC 13 beta 1 and LibreELEC 12 do not. Until a release ships it, the add-on brings its
-own copy.
+LibreELEC 13 beta 1 and LibreELEC 12 do not. The add-on uses the system's copy when there is
+one and brings its own for systems without it.
 
 ## Hardware
 

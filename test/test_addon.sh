@@ -40,8 +40,8 @@ cp "$SCRIPT" "$A/bin/rpi-gpio-spdif"
 cp "$TS_SO" "$A/lib/libasound_module_pcm_spdifbmc.so"
 : > "$PROC/modules"; : > "$PROC/asound/cards"
 
-# dtoverlay: NAME applies, -d DIR NAME applies DIR/NAME.dtbo (fails when the file is missing
-# or $T/ownfail exists), -r NAME removes, -l lists. hifiberry-dac makes the card
+# dtoverlay: NAME applies, -d DIR NAME applies DIR/NAME.dtbo (fails when the file is missing,
+# DIR/.fail or $T/ownfail exists), -r NAME removes, -l lists. hifiberry-dac makes the card
 # sndrpihifiberry appear unless $T/nocard exists; spdif-gpio21 the card spdifgpio21 unless
 # $T/nocard_own exists. Every call is logged in $T/dt.log.
 printf '%s\n' \
@@ -51,7 +51,7 @@ printf '%s\n' \
   'case "$1" in' \
   '  -l) if [ -s "$OV" ]; then echo "Overlays (in load order):"; n=0; while read -r o; do echo "$n:  $o"; n=$((n + 1)); done < "$OV"; else echo "No overlays loaded"; fi ;;' \
   '  -r) grep -vx "$2" "$OV" > "$OV.new"; mv "$OV.new" "$OV"; case "$2" in hifiberry-dac|spdif-gpio21) : > "$FAKE_PROC/asound/cards" ;; esac ;;' \
-  '  -d) [ -f "$2/$3.dtbo" ] && [ ! -e "$FAKE_DIR/ownfail" ] || exit 1' \
+  '  -d) [ -f "$2/$3.dtbo" ] && [ ! -e "$2/.fail" ] && [ ! -e "$FAKE_DIR/ownfail" ] || exit 1' \
   '      echo "$3" >> "$OV"' \
   '      [ "$3" = spdif-gpio21 ] && [ ! -e "$FAKE_DIR/nocard_own" ] && echo " 0 [spdifgpio21    ]: simple-card - spdif-gpio21" > "$FAKE_PROC/asound/cards" ;;' \
   '  *) echo "$1" >> "$OV"; [ "$1" = hifiberry-dac ] && [ ! -e "$FAKE_DIR/nocard" ] && echo " 0 [sndrpihifiberry]: RPi-simple - snd_rpi_hifiberry_dac" > "$FAKE_PROC/asound/cards" ;;' \
@@ -62,9 +62,11 @@ chmod +x "$T/dtoverlay" "$T/pidof"
 export FAKE_DIR=$T FAKE_PROC=$PROC
 export SPDIF_ADDON=$A SPDIF_SETTINGS=$D/settings.xml SPDIF_CONFD=$CONFD SPDIF_RUN=$RUN \
        SPDIF_PROC=$PROC SPDIF_DTOVERLAY=$T/dtoverlay SPDIF_PIDOF=$T/pidof SPDIF_CARD_WAIT=1 \
-       SPDIF_DTCFG=$T/cfg
+       SPDIF_DTCFG=$T/cfg SPDIF_SYSOVL="$T/sysovl $T/sysovl2"
 # the kernel's configfs list of applied overlays; empty unless a check fills it
 mkdir -p "$T/cfg"
+# the system's overlay folders; without spdif-gpio21.dtbo unless a check puts one there
+mkdir -p "$T/sysovl" "$T/sysovl2"
 # busy CARD: the card's playback device is open (status file as in /proc/asound)
 busy() { mkdir -p "$PROC/asound/$1/pcm0p/sub0"; printf 'state: RUNNING\n' > "$PROC/asound/$1/pcm0p/sub0/status"; }
 S="sh $A/bin/rpi-gpio-spdif"
@@ -333,6 +335,37 @@ check "own overlay: second start applies it only once" sh -c "[ \"\$(grep -c -- 
 $S stop
 nocheck "own overlay: stop removes it" grep -qx spdif-gpio21 "$T/overlays"
 nocheck "own overlay: stop removes the conf.d file" test -e "$CONF"
+
+# ---- the system's spdif-gpio21 (kernels from rpi-6.18.y ship it) comes first ------------
+cp "$TS_DTBO" "$T/sysovl2/spdif-gpio21.dtbo"
+reset_world
+$S start > "$T/out" 2>&1; rc=$?
+[ $rc = 0 ] && ok "system overlay: start" || { bad "system overlay: start (rc $rc)"; cat "$T/out"; }
+check "system overlay: applied from the system's folder (the second one in the list)" grep -qx -- "-d $T/sysovl2 spdif-gpio21" "$T/dt.log"
+nocheck "  ... the add-on's copy is not applied" grep -qx -- "-d $A/overlays spdif-gpio21" "$T/dt.log"
+check "  ... the log says where it came from" has "overlay spdif-gpio21 from $T/sysovl2" "$T/out"
+check "  ... slave is the card spdifgpio21" has 'slave.pcm "hw:CARD=spdifgpio21"' "$CONF"
+$S stop
+nocheck "  ... stop removes it" grep -qx spdif-gpio21 "$T/overlays"
+
+reset_world
+touch "$T/sysovl2/.fail"
+$S start > "$T/out" 2>&1; rc=$?
+[ $rc = 0 ] && ok "system overlay fails to apply: start succeeds" || { bad "system overlay fails to apply: start succeeds (rc $rc)"; cat "$T/out"; }
+check "  ... the add-on's copy is applied instead" grep -qx -- "-d $A/overlays spdif-gpio21" "$T/dt.log"
+check "  ... says so" sh -c "grep -q \"applying the system's overlay $T/sysovl2/spdif-gpio21.dtbo failed, trying the add-on's copy\" '$T/out' && grep -q 'overlay spdif-gpio21 from $A/overlays' '$T/out'"
+check "  ... slave is the card spdifgpio21" has 'slave.pcm "hw:CARD=spdifgpio21"' "$CONF"
+$S stop
+rm -f "$T/sysovl2/.fail"
+
+reset_world
+mv "$A/overlays/spdif-gpio21.dtbo" "$T/addon-copy.dtbo"
+$S start > "$T/out" 2>&1; rc=$?
+[ $rc = 0 ] && ok "system overlay without the add-on's copy: start" || { bad "system overlay without the add-on's copy: start (rc $rc)"; cat "$T/out"; }
+check "  ... applied from the system's folder" grep -qx -- "-d $T/sysovl2 spdif-gpio21" "$T/dt.log"
+$S stop
+mv "$T/addon-copy.dtbo" "$A/overlays/spdif-gpio21.dtbo"
+rm -f "$T/sysovl2/spdif-gpio21.dtbo"
 
 reset_world
 touch "$T/ownfail"
